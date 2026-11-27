@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datetime normalizer</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#1b2430;--mute:#5d6b7a;--line:#d5dce4;--acc:#0f6e8c;--acc-ink:#fff;--ok:#2f855a;--warn:#b7791f;--bad:#c0392b;--hl:#dff1f6;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#141a21;--card:#1c242d;--ink:#e6ebf0;--mute:#93a1b0;--line:#2f3b48;--acc:#4fb3d1;--acc-ink:#0b1217;--ok:#5cc08a;--warn:#e0a948;--bad:#ef7a6c;--hl:#1f3a45;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace}
+.wrap{display:grid;grid-template-columns:210px minmax(0,1fr);gap:28px;max-width:1120px;margin:0 auto;padding:28px 20px}
+@media(max-width:760px){.wrap{grid-template-columns:1fr}}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 24px}
+.rail{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+.rail li{padding:8px 0 8px 14px;margin-left:-2px;border-left:2px solid transparent;color:var(--mute)}
+.rail li.on{border-color:var(--acc);color:var(--ink);font-weight:600}
+.rail li.done{color:var(--ok)}
+.rail li.done::after{content:" ✓"}
+section{display:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:22px}
+section.on{display:block}
+h2{font-size:17px;margin:0 0 14px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=number],select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:7px 9px;width:150px}
+input.wide{width:min(520px,100%)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end}
+.choice label{display:inline-flex;gap:6px;align-items:center;font-weight:400;margin:0 18px 0 0}
+button{font:inherit;font-weight:600;border:1px solid var(--acc);background:var(--acc);color:var(--acc-ink);padding:8px 16px;border-radius:5px;cursor:pointer}
+button.ghost{background:transparent;color:var(--acc)}
+button:disabled{opacity:.45;cursor:default}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.hint{color:var(--mute);font-size:13px;margin:4px 0 0}
+.tbl{overflow:auto;border:1px solid var(--line);border-radius:5px;margin-top:14px;max-height:360px}
+table{border-collapse:collapse;font-size:13px;width:100%}
+th,td{padding:5px 9px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;text-align:left;vertical-align:top}
+th{background:var(--bg);position:sticky;top:0;font-weight:600;color:var(--mute)}
+td.rn{background:var(--bg);color:var(--mute)}
+td.wrapc{white-space:normal;min-width:200px}
+#patTbl td{white-space:normal;word-break:break-word}
+.hl{background:var(--hl)}
+.sheets{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;max-height:150px;overflow:auto}
+.sheets label{font-weight:400;margin:0;display:inline-flex;gap:6px;align-items:center}
+.stat{display:flex;gap:26px;flex-wrap:wrap;margin:10px 0}
+.stat b{display:block;font-size:22px}
+a.dl{display:inline-block;text-decoration:none;font-weight:600;border:1px solid var(--acc);background:var(--acc);color:var(--acc-ink);padding:9px 18px;border-radius:5px}
+.fade{color:var(--mute)}
+.bad{color:var(--bad)}.okc{color:var(--ok)}.warnc{color:var(--warn)}
+#err{color:var(--bad);margin-top:12px;white-space:pre-wrap}
+.job{border:1px solid var(--line);border-radius:6px;padding:14px;margin-top:16px}
+.job .phase{font-weight:600}
+.bar{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s}
+.bar.ind i{width:30%;animation:slide 1.4s linear infinite}
+@keyframes slide{from{margin-left:-30%}to{margin-left:100%}}
+@media(prefers-reduced-motion:reduce){.bar.ind i{animation:none;width:100%;opacity:.4}}
+.upbar{margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside>
+  <h1>Datetime normalizer</h1>
+  <p class="sub">Every timestamp becomes DD-MM-YYYY HH:mm:ss</p>
+  <ol class="rail" id="rail">
+    <li>1. Upload data</li><li>2. Columns</li><li>3. Confirm formats</li><li>4. Build and download</li>
+  </ol>
+</aside>
+<main>
+
+<section id="s1" class="on">
+  <h2>Choose your data</h2>
+  <label for="file">Upload a file</label>
+  <input type="file" id="file" accept=".xlsx,.xlsm,.csv">
+  <div class="bar upbar" id="upbar" hidden><i></i></div>
+  <p class="hint" id="upmsg">.xlsx or .csv. Large files are streamed to disk, never held in memory.</p>
+  <label for="path">Or open a file already on this computer (best for files over 1 GB)</label>
+  <div class="row"><input type="text" class="wide" id="path" placeholder="C:\data\plant_history.xlsx"><button class="ghost" id="openPath">Open this file</button></div>
+  <p class="hint">Opening by path skips the upload copy, so it starts straight away.</p>
+  <div id="loaded" hidden>
+    <label>Sheets to include</label>
+    <div class="sheets" id="sheetList"></div>
+    <label>Preview <select id="prevSel" style="width:auto"></select></label>
+    <div class="tbl" id="prev1"></div>
+    <div class="actions"><button id="to2">Continue</button></div>
+  </div>
+</section>
+
+<section id="s2">
+  <h2>Which columns hold what?</h2>
+  <div class="choice">
+    <label><input type="radio" name="mode" value="separate" checked> Date and time are in separate columns</label>
+    <label><input type="radio" name="mode" value="combined"> One column holds both</label>
+  </div>
+  <div class="row">
+    <div><label for="date_col">Date column</label><input type="text" id="date_col" value="A"></div>
+    <div id="timeWrap"><label for="time_col">Time column</label><input type="text" id="time_col" value="B"></div>
+    <div><label for="first_row">First data row</label><input type="number" id="first_row" value="2" min="1"></div>
+    <div><label for="tag_col">Tag data starts at column</label><input type="text" id="tag_col" value="C"></div>
+    <div><label for="header_row">Tag names are in row</label><input type="number" id="header_row" value="1" min="0"></div>
+  </div>
+  <p class="hint">Type a letter (C) or a number (3). Use row 0 if there are no tag names. Text such as MATIN or NUIT next to the date is ignored. The layout applies to every selected sheet. Text in a tag cell is left empty, except limit values such as &gt;400 or &lt;200, which keep only the number (400, 200).</p>
+  <div class="tbl" id="prev2"></div>
+  <div class="actions"><button class="ghost" data-go="1">Back</button><button id="read">Read the file</button></div>
+  <div class="job" id="job2" hidden><div class="phase"></div><div class="bar"><i></i></div><div class="meta fade"></div><div class="actions"><button class="ghost cancel">Cancel</button></div></div>
+</section>
+
+<section id="s3">
+  <h2>Confirm the formats</h2>
+  <p class="hint" id="sum3"></p>
+  <div class="tbl"><table id="patTbl"></table></div>
+  <p class="hint" id="need3"></p>
+  <div class="choice" style="margin-top:16px">
+    <label><input type="radio" name="out" value="xlsx" checked> Excel (.xlsx)</label>
+    <label><input type="radio" name="out" value="csv"> CSV</label>
+  </div>
+  <div class="actions"><button class="ghost" data-go="2">Back</button><button id="build">Build files</button></div>
+</section>
+
+<section id="s4">
+  <h2>Build and download</h2>
+  <div class="job" id="job4" hidden><div class="phase"></div><div class="bar"><i></i></div><div class="meta fade"></div><div class="actions"><button class="ghost cancel">Cancel</button></div></div>
+  <div id="result" hidden>
+    <div class="stat"><div><b id="rT"></b>timestamps</div><div><b id="rTags"></b>tag columns</div><div><b id="rD"></b>duplicate values</div><div><b id="rSame"></b>identical repeats merged</div><div><b id="rS"></b>skipped rows</div><div><b id="rLim"></b>limit values (&gt;400 &rarr; 400)</div><div><b id="rTxt"></b>text cells left empty</div></div>
+    <p class="hint" id="txtNote" hidden></p>
+    <label>Files</label>
+    <div class="tbl"><table id="fileTbl"></table></div>
+    <div class="actions"><a class="dl" href="/download_zip">Download all (.zip)</a><button class="ghost" data-go="3">Back to formats</button></div>
+    <div id="dupBox" hidden><label>Duplicate values moved out of the main file</label><div class="tbl"><table id="dupTbl"></table></div><p class="hint" id="dupNote"></p></div>
+    <div id="skipBox" hidden><label>Skipped rows</label><div class="tbl"><table id="skipTbl"></table></div><p class="hint" id="skipNote"></p></div>
+  </div>
+</section>
+
+<div id="err"></div>
+</main>
+</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const st={sheets:[],use:new Set(),prev:{},pats:[],fmt:{},hdrTouched:false};
+const ORD={dmy:"Day-Month-Year",mdy:"Month-Day-Year",ymd:"Year-Month-Day"};
+const esc=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+const num=n=>Number(n).toLocaleString();
+async function api(url,body){
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  const j=await r.json(); if(!r.ok) throw new Error(j.error||"Request failed"); return j;
+}
+const fail=e=>{$("#err").textContent=e.message||String(e)}, clearErr=()=>{$("#err").textContent=""};
+const mode=()=>document.querySelector("input[name=mode]:checked").value;
+const P=()=>({mode:mode(),first_row:$("#first_row").value,date_col:$("#date_col").value,time_col:$("#time_col").value,tag_col:$("#tag_col").value,header_row:$("#header_row").value,sheets:[...st.use]});
+
+function go(n){
+  clearErr();
+  $$("section").forEach((s,i)=>s.classList.toggle("on",i+1===n));
+  $$("#rail li").forEach((li,i)=>{li.classList.toggle("on",i+1===n);li.classList.toggle("done",i+1<n)});
+  if(n===2) drawPrev2();
+}
+$$("[data-go]").forEach(b=>b.onclick=()=>go(+b.dataset.go));
+
+// ---------- preview tables ----------
+function letter(n){let s="";while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
+function colIdx(x){x=String(x).trim().toUpperCase();if(/^\d+$/.test(x))return +x;let n=0;for(const ch of x){if(ch<"A"||ch>"Z")return 0;n=n*26+ch.charCodeAt(0)-64}return n}
+function drawTable(el,rows,hl){
+  let h="<table><tr><th></th>"+Array.from({length:12},(_,i)=>`<th>${letter(i+1)}</th>`).join("")+"</tr>";
+  rows.forEach((r,i)=>{h+=`<tr><td class="rn">${i+1}</td>`+r.map((v,j)=>`<td class="${hl.includes(j+1)?"hl":""}">${esc(v)}</td>`).join("")+"</tr>"});
+  el.innerHTML=h+"</table>";
+}
+async function sheetPrev(name){
+  if(!st.prev[name]) st.prev[name]=(await api("/api/preview",{sheet:name})).rows;
+  return st.prev[name];
+}
+async function drawPrev1(){
+  try{drawTable($("#prev1"),await sheetPrev($("#prevSel").value),[])}catch(x){fail(x)}
+}
+async function drawPrev2(){
+  const sh=[...st.use][0]; if(!sh) return;
+  try{drawTable($("#prev2"),await sheetPrev(sh),[colIdx($("#date_col").value),mode()==="separate"?colIdx($("#time_col").value):0,colIdx($("#tag_col").value)])}catch(x){fail(x)}
+}
+["date_col","time_col","tag_col"].forEach(i=>$("#"+i).oninput=drawPrev2);
+$("#first_row").oninput=()=>{if(!st.hdrTouched)$("#header_row").value=Math.max(0,(+$("#first_row").value||2)-1)};
+$("#header_row").oninput=()=>{st.hdrTouched=true};
+$$("input[name=mode]").forEach(r=>r.onchange=()=>{$("#timeWrap").style.display=mode()==="separate"?"":"none";drawPrev2()});
+
+// ---------- step 1: upload or open by path ----------
+function opened(j){
+  st.sheets=j.sheets; st.use=new Set(j.sheets.map(s=>s.name)); st.prev={}; st.pats=[]; st.fmt={};
+  $("#sheetList").innerHTML=j.sheets.map(s=>`<label><input type="checkbox" value="${esc(s.name)}" checked> ${esc(s.name)}${s.rows?` <span class="fade">(~${num(s.rows)} rows)</span>`:""}</label>`).join("");
+  $$("#sheetList input").forEach(c=>c.onchange=()=>{c.checked?st.use.add(c.value):st.use.delete(c.value);$("#to2").disabled=!st.use.size});
+  $("#prevSel").innerHTML=j.sheets.map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("");
+  $("#prevSel").onchange=drawPrev1; $("#loaded").hidden=false; $("#to2").disabled=false;
+  $("#upmsg").textContent=`${j.name} (${(j.size/1048576).toFixed(1)} MB) is ready.`;
+  drawPrev1();
+}
+$("#file").onchange=e=>{
+  const f=e.target.files[0]; if(!f) return; clearErr(); $("#loaded").hidden=true;
+  const x=new XMLHttpRequest(); x.open("POST","/api/upload"); x.setRequestHeader("X-Filename",encodeURIComponent(f.name));
+  const bar=$("#upbar"); bar.hidden=false; bar.classList.remove("ind"); bar.firstElementChild.style.width="0";
+  x.upload.onprogress=ev=>{if(ev.lengthComputable){bar.firstElementChild.style.width=(ev.loaded/ev.total*100)+"%";$("#upmsg").textContent=`Uploading ${(ev.loaded/1048576).toFixed(0)} of ${(ev.total/1048576).toFixed(0)} MB`}};
+  x.upload.onload=()=>{bar.classList.add("ind");$("#upmsg").textContent="Opening the workbook. Big files can take a minute."};
+  x.onload=()=>{bar.hidden=true;let j={};try{j=JSON.parse(x.responseText)}catch(_){}x.status<300?opened(j):fail(new Error(j.error||"Upload failed"))};
+  x.onerror=()=>{bar.hidden=true;fail(new Error("Upload failed. Is dt_helper.py still running?"))};
+  x.send(f);
+};
+$("#openPath").onclick=async()=>{
+  clearErr(); $("#loaded").hidden=true; $("#upmsg").textContent="Opening the workbook. Big files can take a minute.";
+  try{opened(await api("/api/open_path",{path:$("#path").value}))}catch(x){fail(x);$("#upmsg").textContent=""}
+};
+$("#to2").onclick=()=>go(2);
+
+// ---------- job progress ----------
+let timer=null;
+function dur(s){s=Math.round(s);return s>=3600?`${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`:s>=60?`${Math.floor(s/60)}m ${s%60}s`:`${s}s`}
+function paint(el,j){
+  el.querySelector(".phase").textContent=j.phase+(j.detail?`: ${j.detail}`:"");
+  const bar=el.querySelector(".bar"), done=j.done||0, tot=j.total||0;
+  const pct=tot?Math.min(99,done/tot*100):0;
+  bar.classList.toggle("ind",!tot); bar.firstElementChild.style.width=tot?pct+"%":"";
+  const rate=j.elapsed>1?done/j.elapsed:0;
+  let m=`${num(done)} rows${tot?` of about ${num(tot)}`:""} · ${dur(j.elapsed)} elapsed`;
+  if(rate>0) m+=` · ${num(Math.round(rate))} rows/s`;
+  if(tot&&rate>0&&done<tot) m+=` · about ${dur((tot-done)/rate)} left`;
+  el.querySelector(".meta").textContent=m;
+}
+function watch(sel,onDone,onStop){
+  const el=$(sel); el.hidden=false; clearInterval(timer);
+  el.querySelector(".cancel").onclick=()=>api("/api/cancel");
+  const stop=msg=>{clearInterval(timer);el.hidden=true;if(msg)fail(new Error(msg));onStop&&onStop()};
+  const tick=async()=>{
+    try{
+      const j=await (await fetch("/api/job")).json(); paint(el,j);
+      if(j.status==="done"){clearInterval(timer);el.hidden=true;onDone(j.result)}
+      else if(j.status==="error") stop(j.error||"The step failed. Check the Python window for details.");
+      else if(j.status==="cancelled") stop("Cancelled.");
+    }catch(x){stop("Lost contact with dt_helper.py. Is it still running?")}
+  };
+  timer=setInterval(tick,700); tick();
+}
+
+// ---------- step 2: read the file ----------
+$("#read").onclick=async()=>{
+  clearErr();
+  if(!st.use.size){fail(new Error("Select at least one sheet in step 1."));return}
+  $("#read").disabled=true;
+  try{
+    await api("/api/extract",P());
+    watch("#job2",res=>{$("#read").disabled=false;showPatterns(res);go(3)},()=>{$("#read").disabled=false});
+  }catch(x){fail(x);$("#read").disabled=false}
+};
+
+// ---------- step 3: confirm formats ----------
+function showPatterns(res){
+  st.pats=res.patterns; st.fmt={};
+  res.patterns.forEach(p=>{st.fmt[p.id]={order:"dmy",skip:false}});
+  $("#sum3").textContent=`Read ${num(res.rows)} rows and found ${res.patterns.length} way${res.patterns.length===1?"":"s"} of writing the date and time, listed in the order they first appear. Pick the date order for each. MATIN, NUIT and similar words are ignored.`;
+  drawPats();
+}
+function drawPats(){
+  let need=0;
+  const rows=st.pats.map(p=>{
+    const f=st.fmt[p.id], o=f.order, fails=p.fail[o]||0;
+    let order, status;
+    if(p.unreadable){order='<span class="fade">none</span>';status=`<span class="bad">Cannot be read. These ${num(p.count)} rows will be skipped.</span>`}
+    else{
+      order=p.fixed?'<span class="fade">Excel date cells, no order needed</span>':`<select data-ord="${p.id}">${Object.entries(ORD).map(([k,v])=>`<option value="${k}" ${k===o?"selected":""}>${v}</option>`).join("")}</select>`;
+      if(!fails) status='<span class="okc">All rows fit</span>';
+      else{
+        if(!f.skip) need++;
+        const ex=p.first_fail[o].slice(0,3).map(r=>`${esc(r[0])} row ${r[1]} (${r[2]}-${r[3]}-${r[4]})`).join("; ");
+        status=`<span class="bad">${num(fails)} row${fails===1?"":"s"} do not fit this order.</span> <span class="fade">e.g. ${ex}</span><br><label style="font-weight:400;margin:4px 0 0"><input type="checkbox" data-skip="${p.id}" ${f.skip?"checked":""}> Skip those rows</label>`;
+      }
+    }
+    return `<tr><td class="mono">${esc(p.example)}</td><td>${num(p.count)}</td><td>${esc(p.loc[0])} row ${p.loc[1]}</td><td>${order}</td><td class="mono">${esc(p.parsed[o]||"cannot read")}</td><td class="wrapc">${status}</td></tr>`;
+  }).join("");
+  $("#patTbl").innerHTML="<tr><th>Example</th><th>Rows</th><th>First seen</th><th>Date order</th><th>Becomes</th><th>Check</th></tr>"+rows;
+  $$("#patTbl [data-ord]").forEach(s=>s.onchange=()=>{st.fmt[s.dataset.ord].order=s.value;drawPats()});
+  $$("#patTbl [data-skip]").forEach(c=>c.onchange=()=>{st.fmt[c.dataset.skip].skip=c.checked;drawPats()});
+  $("#build").disabled=need>0;
+  $("#need3").textContent=need?"Choose another date order, or tick Skip for the patterns marked in red, to continue.":"";
+}
+$("#build").onclick=async()=>{
+  clearErr(); $("#result").hidden=true;
+  try{
+    await api("/api/build",{formats:st.fmt,output:document.querySelector("input[name=out]:checked").value}); go(4);
+    watch("#job4",renderResult,()=>go(3));
+  }catch(x){fail(x)}
+};
+
+// ---------- step 4: results ----------
+function renderResult(r){
+  $("#rT").textContent=num(r.timestamps); $("#rTags").textContent=num(r.tags); $("#rD").textContent=num(r.dup_total); $("#rSame").textContent=num(r.same); $("#rS").textContent=num(r.skipped_total);
+  $("#rLim").textContent=num(r.limit_cells||0); $("#rTxt").textContent=num(r.text_cells||0);
+  const tx=r.text_examples||[]; $("#txtNote").hidden=!tx.length;
+  $("#txtNote").textContent=tx.length?"Text found in tag cells (left empty): "+tx.map(t=>`"${t[0]}" x${num(t[1])}`).join(", ")+(tx.length===10?", ...":""):"";
+  $("#fileTbl").innerHTML="<tr><th>File</th><th>Holds</th><th>Rows</th><th>Tag columns</th></tr>"+r.files.map(f=>
+    `<tr><td><a href="/download?name=${encodeURIComponent(f.name)}">${esc(f.name)}</a></td><td>${f.kind==="main"?"Main data (first value of each tag)":"Duplicates: "+esc(f.kind)+" of a tag at the same timestamp"}</td><td>${num(f.rows)}</td><td class="wrapc">${f.tags.map(esc).join(", ")}${f.tag_count>f.tags.length?` and ${f.tag_count-f.tags.length} more`:""}</td></tr>`).join("");
+  $("#dupBox").hidden=!r.dups.length;
+  $("#dupTbl").innerHTML="<tr><th>Timestamp</th><th>Tag</th><th>Kept in main file</th><th>Moved to extra file</th><th>File</th></tr>"+r.dups.map(d=>
+    `<tr><td class="mono">${esc(d.ts)}</td><td>${esc(d.tag)}</td><td>${esc(d.kept)} <span class="fade">(${esc(d.kept_src)})</span></td><td>${esc(d.extra)} <span class="fade">(${esc(d.extra_src)})</span></td><td>${esc(d.file)}</td></tr>`).join("");
+  $("#dupNote").textContent=r.dup_total>r.dups.length?`Showing the first ${num(r.dups.length)} of ${num(r.dup_total)}. All of them are in the extra files.`:"";
+  $("#skipBox").hidden=!r.skipped.length;
+  $("#skipTbl").innerHTML="<tr><th>Sheet</th><th>Row</th><th>Reason</th></tr>"+r.skipped.map(s=>`<tr><td>${esc(s[0])}</td><td>${s[1]}</td><td>${esc(s[2])}</td></tr>`).join("");
+  $("#skipNote").textContent=r.skipped_total>r.skipped.length?`Showing the first ${num(r.skipped.length)} of ${num(r.skipped_total)}.`:"";
+  $("#result").hidden=false;
+}
+go(1);
+</script>
+</body>
+</html>
